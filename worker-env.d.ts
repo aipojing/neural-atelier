@@ -7,13 +7,15 @@
  * Both env shapes need them: `Cloudflare.Env` is what `cloudflare:workers`
  * exports, while the global `Env` is what Hono's Bindings generic uses.
  */
-interface AppSecrets {
+
+declare namespace Cloudflare {
+  interface Env {
+    /** JWT signing key for local sessions. `wrangler secret put APP_SECRET` */
+    APP_SECRET: string;
+  }
+}
+
+interface Env {
   /** JWT signing key for local sessions. `wrangler secret put APP_SECRET` */
   APP_SECRET: string;
 }
-
-declare namespace Cloudflare {
-  interface Env extends AppSecrets {}
-}
-
-interface Env extends AppSecrets {}
