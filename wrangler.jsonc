@@ -2,7 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "neural-atelier",
   "main": "./api/boot.ts",
-  "compatibility_date": "2026-08-29",
+  "compatibility_date": "2026-08-28",
   // tRPC and superjson read `process.env` in a few places.
   "compatibility_flags": ["nodejs_compat"],
 
@@ -20,8 +20,7 @@
     {
       "binding": "DB",
       "database_name": "neural-atelier",
-      // Fill in from `wrangler d1 create neural-atelier`.
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "1b61527d-32ac-49b4-b777-3c9980df8f4d",
       "migrations_dir": "./db/migrations"
     }
   ],

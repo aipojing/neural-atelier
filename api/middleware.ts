@@ -5,6 +5,15 @@ import type { TrpcContext } from "./context";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  /**
+   * tRPC ships the stack trace to the client unless NODE_ENV is "production".
+   * On Workers that variable is not reliably set, so drop the stack outright —
+   * it only ever leaks bundle paths and line numbers to callers.
+   */
+  errorFormatter({ shape }) {
+    const { stack: _stack, ...data } = shape.data;
+    return { ...shape, data };
+  },
 });
 
 export const createRouter = t.router;
