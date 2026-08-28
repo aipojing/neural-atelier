@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
-import bcrypt from "bcryptjs";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "./connection";
+import { hashPassword, verifyPassword } from "../lib/password";
 import { localUsers } from "@db/schema";
 import type { LocalUser } from "@db/schema";
 
@@ -26,26 +26,40 @@ export async function findLocalUserById(
   return rows.at(0);
 }
 
+async function countLocalUsers(): Promise<number> {
+  const rows = await getDb()
+    .select({ count: sql<number>`count(*)` })
+    .from(localUsers);
+  return Number(rows.at(0)?.count ?? 0);
+}
+
+/**
+ * Creates a local user.
+ *
+ * The first account to register becomes the admin — this is what makes a fresh
+ * deployment claimable without shipping a default password. Callers may not
+ * pass a role; it is derived here so the rule cannot be bypassed from a router.
+ */
 export async function createLocalUser(data: {
   username: string;
   password: string;
   name?: string;
-  role?: string;
 }): Promise<LocalUser> {
-  const passwordHash = await bcrypt.hash(data.password, 12);
-  const result = await getDb()
+  const isFirstUser = (await countLocalUsers()) === 0;
+  const passwordHash = await hashPassword(data.password);
+
+  const rows = await getDb()
     .insert(localUsers)
     .values({
       username: data.username,
       passwordHash,
       name: data.name ?? data.username,
-      role: (data.role ?? "user") as "user" | "admin",
+      role: isFirstUser ? "admin" : "user",
     })
-    .$returningId();
-  const id = result[0]?.id;
-  if (!id) throw new Error("Failed to create local user");
-  const user = await findLocalUserById(id);
-  if (!user) throw new Error("Failed to fetch created user");
+    .returning();
+
+  const user = rows.at(0);
+  if (!user) throw new Error("Failed to create local user");
   return user;
 }
 
@@ -53,7 +67,7 @@ export async function verifyLocalPassword(
   user: LocalUser,
   password: string,
 ): Promise<boolean> {
-  return bcrypt.compare(password, user.passwordHash);
+  return verifyPassword(password, user.passwordHash);
 }
 
 export async function updateLocalUser(
@@ -64,32 +78,21 @@ export async function updateLocalUser(
     name?: string;
   },
 ): Promise<LocalUser> {
-  const updateData: Partial<typeof localUsers.$inferInsert> = {};
-  if (data.username !== undefined) updateData.username = data.username;
-  if (data.name !== undefined) updateData.name = data.name;
-  if (data.password !== undefined) {
-    updateData.passwordHash = await bcrypt.hash(data.password, 12);
-  }
+  const updateData: Partial<typeof localUsers.$inferInsert> = {
+    ...(data.username !== undefined && { username: data.username }),
+    ...(data.name !== undefined && { name: data.name }),
+    ...(data.password !== undefined && {
+      passwordHash: await hashPassword(data.password),
+    }),
+  };
 
-  await getDb()
+  const rows = await getDb()
     .update(localUsers)
     .set(updateData)
-    .where(eq(localUsers.id, id));
+    .where(eq(localUsers.id, id))
+    .returning();
 
-  const user = await findLocalUserById(id);
+  const user = rows.at(0);
   if (!user) throw new Error("User not found after update");
   return user;
-}
-
-export async function seedAdminIfNoneExists(): Promise<void> {
-  const existing = await getDb().select().from(localUsers).limit(1);
-  if (existing.length === 0) {
-    await createLocalUser({
-      username: "admin",
-      password: "123456",
-      name: "Admin",
-      role: "admin",
-    });
-    console.log("[seed] Created default admin user (admin / 123456)");
-  }
 }

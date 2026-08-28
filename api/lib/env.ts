@@ -1,19 +1,44 @@
-import "dotenv/config";
+import { env as workerEnv } from "cloudflare:workers";
 
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value && process.env.NODE_ENV === "production") {
-    throw new Error(`Missing required environment variable: ${name}`);
+/**
+ * Typed view over the Worker's bindings.
+ *
+ * Values come from `wrangler.jsonc` (vars) and `wrangler secret put` (secrets).
+ * Reading a binding is not I/O, so these getters are safe at any call site.
+ */
+
+function required(name: keyof Cloudflare.Env): string {
+  const value = workerEnv[name];
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(
+      `Missing required binding: ${name}. Set it via wrangler.jsonc vars or \`wrangler secret put ${name}\`.`,
+    );
   }
-  return value ?? "";
+  return value;
+}
+
+function optional(name: keyof Cloudflare.Env): string {
+  const value = workerEnv[name];
+  return typeof value === "string" ? value : "";
 }
 
 export const env = {
-  appId: required("APP_ID"),
-  appSecret: required("APP_SECRET"),
-  isProduction: process.env.NODE_ENV === "production",
-  databaseUrl: required("DATABASE_URL"),
-  kimiAuthUrl: required("KIMI_AUTH_URL"),
-  kimiOpenUrl: required("KIMI_OPEN_URL"),
-  ownerUnionId: process.env.OWNER_UNION_ID ?? "",
+  get appId() {
+    return required("APP_ID");
+  },
+  get appSecret() {
+    return required("APP_SECRET");
+  },
+  get kimiAuthUrl() {
+    return required("KIMI_AUTH_URL");
+  },
+  get kimiOpenUrl() {
+    return required("KIMI_OPEN_URL");
+  },
+  get ownerUnionId() {
+    return optional("OWNER_UNION_ID");
+  },
+  get isProduction() {
+    return optional("ENVIRONMENT") === "production";
+  },
 };

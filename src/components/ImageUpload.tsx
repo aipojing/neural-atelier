@@ -1,4 +1,11 @@
 import { useRef, useState } from "react";
+import { z } from "zod";
+
+/** `/api/upload` answers with either a URL or an error message. */
+const uploadResponseSchema = z.union([
+  z.object({ url: z.string().min(1) }),
+  z.object({ error: z.string().min(1) }),
+]);
 
 interface ImageUploadProps {
   value: string;
@@ -32,12 +39,14 @@ export default function ImageUpload({ value, onChange, label, variant = "dark" }
         body: formData,
       });
 
-      const data = await resp.json();
-      if (data.url) {
-        onChange(data.url);
+      const parsed = uploadResponseSchema.safeParse(await resp.json());
+      if (!parsed.success) {
+        alert("Upload failed: unexpected response from server");
+      } else if ("url" in parsed.data) {
+        onChange(parsed.data.url);
         setPreview(null);
       } else {
-        alert("Upload failed: " + (data.error || "Unknown error"));
+        alert("Upload failed: " + parsed.data.error);
       }
     } catch (err) {
       alert("Upload failed: " + (err instanceof Error ? err.message : "Network error"));

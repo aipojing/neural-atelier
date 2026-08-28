@@ -40,6 +40,8 @@
     "noUncheckedSideEffectImports": true
   },
   "include": [
-    "src"
+    "src",
+    "worker-configuration.d.ts",
+    "worker-env.d.ts"
   ]
 }

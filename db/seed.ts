@@ -1,25 +1,55 @@
-import "dotenv/config";
-import { getDb } from "../api/queries/connection";
-import { posts, profileBio, cvEntries, localUsers, siteSettings } from "./schema";
-import bcrypt from "bcryptjs";
+import { getTableName, getTableColumns } from "drizzle-orm";
+import type { Table } from "drizzle-orm";
+import { posts, profileBio, cvEntries, siteSettings } from "./schema";
+
+/**
+ * Emits the seed content as SQL on stdout — D1 is loaded with Wrangler, not
+ * with a live connection from Node:
+ *
+ *   npm run db:seed                                        # writes db/seed.sql
+ *   wrangler d1 execute neural-atelier --file=db/seed.sql --remote
+ *
+ * No admin user is seeded on purpose. The first account to register through
+ * the UI becomes the admin, so no default password ever ships with the repo.
+ *
+ * Progress messages go to stderr so they stay out of the generated SQL.
+ */
+
+const statements: string[] = [];
+
+function quote(value: unknown): string {
+  if (value === null || value === undefined) return "NULL";
+  if (typeof value === "number") return String(value);
+  if (typeof value === "boolean") return value ? "1" : "0";
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+function recordInsert(table: Table, values: Record<string, unknown>): void {
+  const columns = getTableColumns(table) as Record<string, { name: string }>;
+  const keys = Object.keys(values).filter((key) => key in columns);
+  const names = keys.map((key) => `"${columns[key].name}"`).join(", ");
+  const tuple = keys.map((key) => quote(values[key])).join(", ");
+  statements.push(
+    `INSERT INTO "${getTableName(table)}" (${names}) VALUES (${tuple});`,
+  );
+}
+
+/**
+ * Stands in for the Drizzle client so the seed data below stays untouched.
+ * `select` always reports an empty table, which makes every seed block run.
+ */
+function getDb() {
+  return {
+    select: () => ({ from: async (_table: Table) => [] as unknown[] }),
+    insert: (table: Table) => ({
+      values: async (values: Record<string, unknown>) =>
+        recordInsert(table, values),
+    }),
+  };
+}
 
 async function seed() {
-  console.log("Seeding database...");
-
-  // 1. Seed admin user
-  const existingUsers = await getDb().select().from(localUsers);
-  if (existingUsers.length === 0) {
-    const passwordHash = await bcrypt.hash("123456", 12);
-    await getDb().insert(localUsers).values({
-      username: "admin",
-      passwordHash,
-      name: "Admin",
-      role: "admin",
-    });
-    console.log("  Created admin user (admin / 123456)");
-  } else {
-    console.log("  Admin user already exists");
-  }
+  console.error("Generating seed SQL...");
 
   // 2. Seed blog posts
   const existingPosts = await getDb().select().from(posts);
@@ -120,9 +150,9 @@ async function seed() {
     for (const post of seedPosts) {
       await getDb().insert(posts).values(post);
     }
-    console.log(`  Seeded ${seedPosts.length} blog posts`);
+    console.error(`  Seeded ${seedPosts.length} blog posts`);
   } else {
-    console.log(`  ${existingPosts.length} blog posts already exist`);
+    console.error(`  ${existingPosts.length} blog posts already exist`);
   }
 
   // 3. Seed profile bio
@@ -135,9 +165,9 @@ async function seed() {
       email: "lin.chen@studio.com",
       instagram: "https://instagram.com",
     });
-    console.log("  Seeded profile bio");
+    console.error("  Seeded profile bio");
   } else {
-    console.log("  Profile bio already exists");
+    console.error("  Profile bio already exists");
   }
 
   // 4. Seed CV entries
@@ -165,9 +195,9 @@ async function seed() {
     for (const entry of seedCv) {
       await getDb().insert(cvEntries).values(entry);
     }
-    console.log(`  Seeded ${seedCv.length} CV entries`);
+    console.error(`  Seeded ${seedCv.length} CV entries`);
   } else {
-    console.log(`  ${existingCv.length} CV entries already exist`);
+    console.error(`  ${existingCv.length} CV entries already exist`);
   }
 
   // 5. Seed site settings
@@ -177,15 +207,19 @@ async function seed() {
       id: 1,
       avatarImage: "/images/portrait.jpg",
     });
-    console.log("  Seeded site settings");
+    console.error("  Seeded site settings");
   } else {
-    console.log("  Site settings already exist");
+    console.error("  Site settings already exist");
   }
 
-  console.log("Seed complete!");
+  console.error("Seed complete!");
 }
 
-seed().catch((err) => {
-  console.error("Seed failed:", err);
-  process.exit(1);
-});
+seed()
+  .then(() => {
+    process.stdout.write(statements.join("\n") + "\n");
+  })
+  .catch((err) => {
+    console.error("Seed failed:", err);
+    process.exit(1);
+  });

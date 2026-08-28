@@ -20,13 +20,13 @@ export async function findContactById(id: number) {
 }
 
 export async function createContact(data: InsertContact) {
-  const result = await getDb()
+  const rows = await getDb()
     .insert(contacts)
     .values(data)
-    .$returningId();
-  const id = result[0]?.id;
-  if (!id) throw new Error("Failed to create contact");
-  return findContactById(id);
+    .returning();
+  const contact = rows.at(0);
+  if (!contact) throw new Error("Failed to create contact");
+  return contact;
 }
 
 export async function deleteContact(id: number) {

@@ -20,21 +20,22 @@ export async function findCvEntryById(id: number) {
 }
 
 export async function createCvEntry(data: InsertCvEntry) {
-  const result = await getDb()
+  const rows = await getDb()
     .insert(cvEntries)
     .values(data)
-    .$returningId();
-  const id = result[0]?.id;
-  if (!id) throw new Error("Failed to create CV entry");
-  return findCvEntryById(id);
+    .returning();
+  const entry = rows.at(0);
+  if (!entry) throw new Error("Failed to create CV entry");
+  return entry;
 }
 
 export async function updateCvEntry(id: number, data: Partial<InsertCvEntry>) {
-  await getDb()
+  const rows = await getDb()
     .update(cvEntries)
     .set(data)
-    .where(eq(cvEntries.id, id));
-  return findCvEntryById(id);
+    .where(eq(cvEntries.id, id))
+    .returning();
+  return rows.at(0) ?? null;
 }
 
 export async function deleteCvEntry(id: number) {

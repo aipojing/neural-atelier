@@ -1,26 +1,41 @@
-import {
-  mysqlTable,
-  mysqlEnum,
-  serial,
-  varchar,
-  text,
-  timestamp,
-  int,
-} from "drizzle-orm/mysql-core";
+import { sql } from "drizzle-orm";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
-export const users = mysqlTable("users", {
-  id: serial("id").primaryKey(),
-  unionId: varchar("unionId", { length: 255 }).notNull().unique(),
-  name: varchar("name", { length: 255 }),
-  email: varchar("email", { length: 320 }),
-  avatar: text("avatar"),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt")
-    .defaultNow()
+/**
+ * SQLite (Cloudflare D1) schema.
+ *
+ * Timestamps are stored as Unix seconds (`integer` + `mode: "timestamp"`),
+ * which is what `unixepoch()` returns — so the DB-level default and the
+ * Drizzle-level representation agree.
+ */
+
+const createdAt = () =>
+  integer("createdAt", { mode: "timestamp" })
     .notNull()
-    .$onUpdate(() => new Date()),
-  lastSignInAt: timestamp("lastSignInAt").defaultNow().notNull(),
+    .default(sql`(unixepoch())`);
+
+const updatedAt = () =>
+  integer("updatedAt", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`)
+    .$onUpdate(() => new Date());
+
+// ── OAuth Users (Kimi) ────────────────────────────────────────
+
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  unionId: text("unionId").notNull().unique(),
+  name: text("name"),
+  email: text("email"),
+  avatar: text("avatar"),
+  role: text("role", { enum: ["user", "admin"] })
+    .default("user")
+    .notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  lastSignInAt: integer("lastSignInAt", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
 });
 
 export type User = typeof users.$inferSelect;
@@ -28,17 +43,16 @@ export type InsertUser = typeof users.$inferInsert;
 
 // ── Local Users (username/password auth) ──────────────────────
 
-export const localUsers = mysqlTable("localUsers", {
-  id: serial("id").primaryKey(),
-  username: varchar("username", { length: 100 }).notNull().unique(),
-  passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
-  name: varchar("name", { length: 255 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt")
-    .defaultNow()
-    .notNull()
-    .$onUpdate(() => new Date()),
+export const localUsers = sqliteTable("localUsers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  username: text("username").notNull().unique(),
+  passwordHash: text("passwordHash").notNull(),
+  name: text("name"),
+  role: text("role", { enum: ["user", "admin"] })
+    .default("user")
+    .notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 export type LocalUser = typeof localUsers.$inferSelect;
@@ -46,26 +60,23 @@ export type InsertLocalUser = typeof localUsers.$inferInsert;
 
 // ── Blog Posts ────────────────────────────────────────────────
 
-export const posts = mysqlTable("posts", {
-  id: serial("id").primaryKey(),
-  year: varchar("year", { length: 10 }).notNull(),
-  image: varchar("image", { length: 500 }).notNull(),
-  sortOrder: int("sortOrder").default(0),
-  zhTitle: varchar("zhTitle", { length: 255 }).notNull(),
-  zhSubtitle: varchar("zhSubtitle", { length: 255 }).notNull(),
-  zhCollection: varchar("zhCollection", { length: 255 }).notNull(),
+export const posts = sqliteTable("posts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  year: text("year").notNull(),
+  image: text("image").notNull(),
+  sortOrder: integer("sortOrder").default(0),
+  zhTitle: text("zhTitle").notNull(),
+  zhSubtitle: text("zhSubtitle").notNull(),
+  zhCollection: text("zhCollection").notNull(),
   zhContent: text("zhContent").notNull(),
   zhDetailContent: text("zhDetailContent").notNull(),
-  enTitle: varchar("enTitle", { length: 255 }).notNull(),
-  enSubtitle: varchar("enSubtitle", { length: 255 }).notNull(),
-  enCollection: varchar("enCollection", { length: 255 }).notNull(),
+  enTitle: text("enTitle").notNull(),
+  enSubtitle: text("enSubtitle").notNull(),
+  enCollection: text("enCollection").notNull(),
   enContent: text("enContent").notNull(),
   enDetailContent: text("enDetailContent").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt")
-    .defaultNow()
-    .notNull()
-    .$onUpdate(() => new Date()),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 export type Post = typeof posts.$inferSelect;
@@ -73,11 +84,11 @@ export type InsertPost = typeof posts.$inferInsert;
 
 // ── Contact Messages (guestbook) ──────────────────────────────
 
-export const contacts = mysqlTable("contacts", {
-  id: serial("id").primaryKey(),
-  name: varchar("name", { length: 100 }),
+export const contacts = sqliteTable("contacts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name"),
   message: text("message").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  createdAt: createdAt(),
 });
 
 export type Contact = typeof contacts.$inferSelect;
@@ -85,16 +96,13 @@ export type InsertContact = typeof contacts.$inferInsert;
 
 // ── Profile Bio (editable, single row) ────────────────────────
 
-export const profileBio = mysqlTable("profileBio", {
-  id: int("id").default(1).primaryKey(),
+export const profileBio = sqliteTable("profileBio", {
+  id: integer("id").default(1).primaryKey(),
   zhText: text("zhText").notNull(),
   enText: text("enText").notNull(),
-  email: varchar("email", { length: 320 }),
-  instagram: varchar("instagram", { length: 500 }),
-  updatedAt: timestamp("updatedAt")
-    .defaultNow()
-    .notNull()
-    .$onUpdate(() => new Date()),
+  email: text("email"),
+  instagram: text("instagram"),
+  updatedAt: updatedAt(),
 });
 
 export type ProfileBio = typeof profileBio.$inferSelect;
@@ -102,20 +110,17 @@ export type InsertProfileBio = typeof profileBio.$inferInsert;
 
 // ── CV Entries (editable) ─────────────────────────────────────
 
-export const cvEntries = mysqlTable("cvEntries", {
-  id: serial("id").primaryKey(),
-  category: varchar("category", { length: 50 }).notNull(),
-  zhTitle: varchar("zhTitle", { length: 255 }).notNull(),
-  zhSubtitle: varchar("zhSubtitle", { length: 255 }),
-  enTitle: varchar("enTitle", { length: 255 }).notNull(),
-  enSubtitle: varchar("enSubtitle", { length: 255 }),
-  year: varchar("year", { length: 50 }).notNull(),
-  sortOrder: int("sortOrder").default(0),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt")
-    .defaultNow()
-    .notNull()
-    .$onUpdate(() => new Date()),
+export const cvEntries = sqliteTable("cvEntries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  category: text("category").notNull(),
+  zhTitle: text("zhTitle").notNull(),
+  zhSubtitle: text("zhSubtitle"),
+  enTitle: text("enTitle").notNull(),
+  enSubtitle: text("enSubtitle"),
+  year: text("year").notNull(),
+  sortOrder: integer("sortOrder").default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 export type CvEntry = typeof cvEntries.$inferSelect;
@@ -123,13 +128,10 @@ export type InsertCvEntry = typeof cvEntries.$inferInsert;
 
 // ── Site Settings (avatar, etc.) ──────────────────────────────
 
-export const siteSettings = mysqlTable("siteSettings", {
-  id: int("id").default(1).primaryKey(),
-  avatarImage: varchar("avatarImage", { length: 500 }).default("/images/portrait.jpg"),
-  updatedAt: timestamp("updatedAt")
-    .defaultNow()
-    .notNull()
-    .$onUpdate(() => new Date()),
+export const siteSettings = sqliteTable("siteSettings", {
+  id: integer("id").default(1).primaryKey(),
+  avatarImage: text("avatarImage").default("/images/portrait.jpg"),
+  updatedAt: updatedAt(),
 });
 
 export type SiteSetting = typeof siteSettings.$inferSelect;

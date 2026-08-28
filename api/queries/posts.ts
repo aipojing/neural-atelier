@@ -20,21 +20,22 @@ export async function findPostById(id: number) {
 }
 
 export async function createPost(data: InsertPost) {
-  const result = await getDb()
+  const rows = await getDb()
     .insert(posts)
     .values(data)
-    .$returningId();
-  const id = result[0]?.id;
-  if (!id) throw new Error("Failed to create post");
-  return findPostById(id);
+    .returning();
+  const post = rows.at(0);
+  if (!post) throw new Error("Failed to create post");
+  return post;
 }
 
 export async function updatePost(id: number, data: Partial<InsertPost>) {
-  await getDb()
+  const rows = await getDb()
     .update(posts)
     .set(data)
-    .where(eq(posts.id, id));
-  return findPostById(id);
+    .where(eq(posts.id, id))
+    .returning();
+  return rows.at(0) ?? null;
 }
 
 export async function deletePost(id: number) {

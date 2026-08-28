@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "neural-atelier",
+  "main": "./api/boot.ts",
+  "compatibility_date": "2026-08-29",
+  // tRPC and superjson read `process.env` in a few places.
+  "compatibility_flags": ["nodejs_compat"],
+
+  // `directory` is intentionally absent: the Cloudflare Vite plugin fills it in
+  // from the client build output when it generates dist/*/wrangler.json.
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Everything else is served straight from the asset store without
+    // invoking the Worker; these two prefixes must reach our Hono app.
+    "run_worker_first": ["/api/*", "/uploads/*"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "neural-atelier",
+      // Fill in from `wrangler d1 create neural-atelier`.
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "./db/migrations"
+    }
+  ],
+
+  "r2_buckets": [
+    {
+      "binding": "UPLOADS",
+      "bucket_name": "neural-atelier-uploads"
+    }
+  ],
+
+  "vars": {
+    "ENVIRONMENT": "production",
+    "APP_ID": "",
+    "KIMI_AUTH_URL": "",
+    "KIMI_OPEN_URL": "",
+    "OWNER_UNION_ID": "",
+    // Raise to 600000 (OWASP guidance) on Workers Paid, where the CPU
+    // budget is 30s. The free plan only allows 10ms, hence this lower value.
+    "PBKDF2_ITERATIONS": "100000"
+  },
+
+  "observability": {
+    "enabled": true
+  }
+
+  // APP_SECRET is a secret, not a var:
+  //   wrangler secret put APP_SECRET
+}
