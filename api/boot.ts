@@ -4,6 +4,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
 import { createContext } from "./context";
 import { storeUpload, readUpload, MAX_UPLOAD_BYTES } from "./lib/uploads";
+import { getUserFromRequest } from "./lib/current-user";
 
 /**
  * Cloudflare Workers entrypoint.
@@ -23,6 +24,16 @@ app.post(
   }),
   async (c) => {
     try {
+      // Writing to R2 costs money, so this endpoint is admin-only. Without the
+      // check anyone on the internet could fill the bucket.
+      const user = await getUserFromRequest(c.req.raw);
+      if (!user) {
+        return c.json({ error: "Unauthorized" }, 401);
+      }
+      if (user.role !== "admin") {
+        return c.json({ error: "Forbidden" }, 403);
+      }
+
       const body = await c.req.parseBody({ all: false });
       const result = await storeUpload(body.file);
 
