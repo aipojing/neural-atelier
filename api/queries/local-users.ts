@@ -26,7 +26,7 @@ export async function findLocalUserById(
   return rows.at(0);
 }
 
-async function countLocalUsers(): Promise<number> {
+export async function countLocalUsers(): Promise<number> {
   const rows = await getDb()
     .select({ count: sql<number>`count(*)` })
     .from(localUsers);

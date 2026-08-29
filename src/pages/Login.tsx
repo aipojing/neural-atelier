@@ -12,9 +12,27 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
+  // While no account exists the page becomes a one-time claim form instead.
+  const setupState = trpc.auth.needsSetup.useQuery();
+  const needsSetup = setupState.data?.needsSetup ?? false;
+
   const loginMutation = trpc.auth.login.useMutation({
     onSuccess: () => {
       window.location.href = "/";
+    },
+    onError: (err) => {
+      setError(err.message);
+    },
+  });
+
+  const registerMutation = trpc.auth.register.useMutation({
+    // Registering does not issue a session, so sign in with the same
+    // credentials to land the operator straight in their new admin account.
+    onSuccess: () => {
+      loginMutation.mutate({
+        username: username.trim(),
+        password: password.trim(),
+      });
     },
     onError: (err) => {
       setError(err.message);
@@ -26,35 +44,61 @@ export default function Login() {
     return null;
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    if (!username.trim() || !password.trim()) return;
-    loginMutation.mutate({
-      username: username.trim(),
-      password: password.trim(),
-    });
-  };
-
+  const pending = loginMutation.isPending || registerMutation.isPending;
   const t = {
     zh: {
       title: "管理员登入",
+      setupTitle: "初始化站点",
       username: "用户名",
       password: "密码",
       submit: "登入",
-      submitting: "登入中...",
-      hint: "默认账户：admin / 123456",
+      setupSubmit: "创建管理员",
+      submitting: "处理中...",
+      setupHint: "本站尚未认领。此处创建的第一个账户即为管理员，创建后注册入口将永久关闭。",
+      errUsername: "用户名至少 3 个字符",
+      errPassword: "密码至少 6 个字符",
     },
     en: {
       title: "Admin Login",
+      setupTitle: "Claim This Site",
       username: "Username",
       password: "Password",
       submit: "Log In",
-      submitting: "Logging in...",
-      hint: "Default: admin / 123456",
+      setupSubmit: "Create Admin",
+      submitting: "Working...",
+      setupHint:
+        "This site has not been claimed. The first account created here becomes the admin, and registration closes permanently afterwards.",
+      errUsername: "Username must be at least 3 characters",
+      errPassword: "Password must be at least 6 characters",
     },
   };
   const s = t[language];
+
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    const name = username.trim();
+    const secret = password.trim();
+    if (!name || !secret) return;
+
+    if (needsSetup) {
+      if (name.length < 3) {
+        setError(s.errUsername);
+        return;
+      }
+      if (secret.length < 6) {
+        setError(s.errPassword);
+        return;
+      }
+      registerMutation.mutate({ username: name, password: secret });
+      return;
+    }
+
+    loginMutation.mutate({ username: name, password: secret });
+  };
+
 
   return (
     <div
@@ -79,8 +123,22 @@ export default function Login() {
             textAlign: "center",
           }}
         >
-          {s.title}
+          {needsSetup ? s.setupTitle : s.title}
         </h2>
+
+        {needsSetup && (
+          <p
+            style={{
+              fontSize: "11px",
+              lineHeight: 1.6,
+              color: "var(--text-grey)",
+              marginBottom: "20px",
+              fontFamily: "'Space Mono', monospace",
+            }}
+          >
+            {s.setupHint}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -127,7 +185,7 @@ export default function Login() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
+              autoComplete={needsSetup ? "new-password" : "current-password"}
               style={{
                 width: "100%",
                 background: "transparent",
@@ -147,7 +205,7 @@ export default function Login() {
 
           <button
             type="submit"
-            disabled={loginMutation.isPending}
+            disabled={pending}
             style={{
               width: "100%",
               padding: "12px",
@@ -156,26 +214,18 @@ export default function Login() {
               color: "var(--bg-warm-white)",
               background: "var(--text-charcoal)",
               border: "none",
-              cursor: loginMutation.isPending ? "wait" : "pointer",
-              opacity: loginMutation.isPending ? 0.7 : 1,
+              cursor: pending ? "wait" : "pointer",
+              opacity: pending ? 0.7 : 1,
               letterSpacing: "0.05em",
             }}
           >
-            {loginMutation.isPending ? s.submitting : s.submit}
+            {pending
+              ? s.submitting
+              : needsSetup
+                ? s.setupSubmit
+                : s.submit}
           </button>
         </form>
-
-        <p
-          style={{
-            fontSize: "11px",
-            color: "var(--text-grey)",
-            marginTop: "16px",
-            textAlign: "center",
-            fontFamily: "'Space Mono', monospace",
-          }}
-        >
-          {s.hint}
-        </p>
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ import {
   verifyLocalPassword,
   createLocalUser,
   updateLocalUser,
+  countLocalUsers,
 } from "./queries/local-users";
 import {
   signLocalSessionToken,
@@ -17,6 +18,14 @@ import {
 } from "./local-auth-session";
 
 export const localAuthRouter = createRouter({
+  /**
+   * True while the site has no account yet, which is the only window in which
+   * `register` is accepted. Lets the login page offer a one-time claim form.
+   */
+  needsSetup: publicQuery.query(async () => {
+    return { needsSetup: (await countLocalUsers()) === 0 };
+  }),
+
   me: publicQuery.query(async ({ ctx }) => {
     const cookies = cookie.parse(ctx.req.headers.get("cookie") || "");
     const token = cookies[Session.cookieName];
@@ -94,6 +103,16 @@ export const localAuthRouter = createRouter({
       }),
     )
     .mutation(async ({ input }) => {
+      // This is a single-operator blog, not a community site: registration is
+      // only the one-time claim of an unowned deployment. Once an account
+      // exists the endpoint is closed for good.
+      if ((await countLocalUsers()) > 0) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This site has already been claimed",
+        });
+      }
+
       const existing = await findLocalUserByUsername(input.username);
       if (existing) {
         throw new TRPCError({
