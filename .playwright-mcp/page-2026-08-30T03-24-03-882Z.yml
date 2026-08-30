@@ -1,0 +1,10 @@
+- generic [ref=e4]:
+  - heading "管理员登入" [level=2] [ref=e5]
+  - generic [ref=e6]:
+    - generic [ref=e7]:
+      - generic [ref=e8]: 用户名
+      - textbox [ref=e9]
+    - generic [ref=e10]:
+      - generic [ref=e11]: 密码
+      - textbox [ref=e12]
+    - button "登入" [ref=e13] [cursor=pointer]

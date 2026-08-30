@@ -6,6 +6,12 @@ import RightColumn from "./components/RightColumn";
 import PostDetail from "./components/PostDetail";
 import ContactModal from "./components/ContactModal";
 import SettingsModal from "./components/SettingsModal";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "./components/ui/dropdown-menu";
 import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
 import { LanguageProvider, useLanguage } from "./contexts/LanguageContext";
 import { trpc } from "@/providers/trpc";
@@ -18,57 +24,104 @@ import NotFound from "./pages/NotFound";
 import Guestbook from "./pages/Guestbook";
 import NewPost from "./pages/NewPost";
 
+const menuItemStyle: React.CSSProperties = {
+  fontSize: "12px",
+  fontFamily: "'Space Mono', monospace",
+  color: "var(--text-charcoal)",
+  letterSpacing: "0.05em",
+  padding: "8px 14px",
+  cursor: "pointer",
+  outline: "none",
+  whiteSpace: "nowrap",
+};
+
 function ToggleBar({ onSettingsClick }: { onSettingsClick?: () => void }) {
   const { theme, toggleTheme } = useTheme();
   const { language, toggleLanguage } = useLanguage();
   const { user, isAuthenticated, isLoading, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
 
+  const menu = {
+    zh: { newPost: "写文章", settings: "账户设置", logout: "退出登录" },
+    en: { newPost: "New Post", settings: "Account Settings", logout: "Log Out" },
+  }[language];
+
+  const hoverIn = (e: React.SyntheticEvent) => {
+    (e.currentTarget as HTMLElement).style.color = "var(--accent-teal)";
+  };
+  const hoverOut = (e: React.SyntheticEvent) => {
+    (e.currentTarget as HTMLElement).style.color = "var(--text-charcoal)";
+  };
+
   return (
     <div className="flex items-center gap-4">
       {/* Auth / Settings */}
       {isLoading ? null : isAuthenticated ? (
-        <>
-          {/* Settings Gear - admin only */}
-          {isAdmin && onSettingsClick && (
+        /* The username opens a menu. It used to log out on click, which made
+           signing out an accident rather than a choice. */
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <button
-              onClick={onSettingsClick}
-              title={language === "zh" ? "账户设置" : "Account Settings"}
               style={{
-                fontSize: "13px",
+                fontSize: "12px",
                 fontFamily: "'Space Mono', monospace",
                 color: "var(--text-charcoal)",
                 background: "none",
                 border: "none",
+                padding: 0,
                 cursor: "pointer",
                 transition: "color 0.2s ease",
                 letterSpacing: "0.05em",
-                padding: 0,
-                lineHeight: 1,
               }}
-              onMouseEnter={(e) => { (e.target as HTMLElement).style.color = "var(--accent-teal)"; }}
-              onMouseLeave={(e) => { (e.target as HTMLElement).style.color = "var(--text-charcoal)"; }}
+              onMouseEnter={hoverIn}
+              onMouseLeave={hoverOut}
             >
-              &#9881;
+              {user?.username || user?.name || "ADMIN"}
             </button>
-          )}
-          {/* Username */}
-          <span
-            onClick={logout}
+          </DropdownMenuTrigger>
+
+          <DropdownMenuContent
+            align="end"
+            sideOffset={8}
             style={{
-              fontSize: "12px",
-              fontFamily: "'Space Mono', monospace",
-              color: "var(--text-charcoal)",
-              cursor: "pointer",
-              transition: "color 0.2s ease",
-              letterSpacing: "0.05em",
+              background: "var(--bg-warm-white)",
+              border: "1px solid var(--border-light)",
+              borderRadius: 0,
+              padding: "4px 0",
+              minWidth: "160px",
+              boxShadow: "none",
             }}
-            onMouseEnter={(e) => { (e.target as HTMLElement).style.color = "var(--accent-teal)"; }}
-            onMouseLeave={(e) => { (e.target as HTMLElement).style.color = "var(--text-charcoal)"; }}
           >
-            {user?.username || user?.name || "ADMIN"}
-          </span>
-        </>
+            {isAdmin && (
+              <DropdownMenuItem
+                style={menuItemStyle}
+                onMouseEnter={hoverIn}
+                onMouseLeave={hoverOut}
+                onSelect={() => navigate("/admin/new-post")}
+              >
+                {menu.newPost}
+              </DropdownMenuItem>
+            )}
+            {isAdmin && onSettingsClick && (
+              <DropdownMenuItem
+                style={menuItemStyle}
+                onMouseEnter={hoverIn}
+                onMouseLeave={hoverOut}
+                onSelect={onSettingsClick}
+              >
+                {menu.settings}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              style={menuItemStyle}
+              onMouseEnter={hoverIn}
+              onMouseLeave={hoverOut}
+              onSelect={() => logout()}
+            >
+              {menu.logout}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       ) : (
         <button
           onClick={() => navigate("/login")}
